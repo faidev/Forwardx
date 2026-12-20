@@ -33,10 +33,13 @@ export default function PaymentCheckoutDialog({ order, onClose }: { order: Check
   const handled = useRef<string | null>(null);
   const [qr, setQr] = useState<{ content: string; data?: string; failed?: boolean } | null>(null);
   const [now, setNow] = useState(Date.now);
-  const content = order ? paymentQrContent(order) : null;
   const pageUrl = paymentPageUrl(order?.payUrl);
   const usdtNetwork = order?.paymentNetwork as GmPayNetwork | undefined;
   const isUsdt = order?.paymentType === "usdt" || !!usdtNetwork || !!order?.paymentAddress;
+  // USDT orders that already show the receiving address inline: keep the gateway's own page (e.g. epusdt) hidden from users.
+  const hideGatewayPage = isUsdt && !!order?.paymentAddress;
+  const rawContent = order ? paymentQrContent(order) : null;
+  const content = hideGatewayPage && rawContent && paymentPageUrl(rawContent) ? order!.paymentAddress! : rawContent;
   const copyValue = async (value: string) => {
     if (await copyTextToClipboard(value)) toast.success(t("已复制"));
     else toast.error(t("复制失败"));
@@ -129,8 +132,8 @@ export default function PaymentCheckoutDialog({ order, onClose }: { order: Check
           {order.paymentTokenAmount && <p className="mt-2 text-xs font-medium text-destructive">{t("请按显示的 USDT 数量精确转账，不要四舍五入或凑整，否则可能无法自动到账。")}</p>}
           {usdtNetwork && <div className="rounded-md border border-amber-300/60 bg-amber-50 px-3 py-2 text-xs leading-5 text-amber-900 dark:border-amber-500/30 dark:bg-amber-950/30 dark:text-amber-200"><p className="font-semibold">{t("转账前请确认网络")}</p><p>{usdtNetworkWarnings[usdtNetwork]}</p><p className="mt-1 font-medium">{t("请确认钱包中选择的网络与上方网络完全一致。")}</p></div>}
         </div>}
-        {pageUrl && state === "pending" && <Button asChild><a href={pageUrl} target="_blank" rel="noopener noreferrer">{t("打开支付页")}</a></Button>}
-        {!content && !pageUrl && <p className="text-sm text-destructive">{t("支付渠道未返回可用的支付链接，请联系管理员")}</p>}
+        {pageUrl && !hideGatewayPage && state === "pending" && <Button asChild><a href={pageUrl} target="_blank" rel="noopener noreferrer">{t("打开支付页")}</a></Button>}
+        {!content && (!pageUrl || hideGatewayPage) && <p className="text-sm text-destructive">{t("支付渠道未返回可用的支付链接，请联系管理员")}</p>}
         <p role="status" className="text-center text-sm text-muted-foreground">
           {state === "processing" ? t("已付款，正在入账，请稍候") : state === "closed" ? t("订单已失效，请重新下单") : isError || data?.reconciliationFailed ? t("支付状态查询失败，正在重试，请勿重复付款") : t("正在等待支付结果……")}
         </p>

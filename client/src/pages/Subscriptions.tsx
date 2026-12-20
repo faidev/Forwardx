@@ -3,7 +3,7 @@ import { t as translateText } from "@/i18n";
 import DashboardLayout from "@/components/DashboardLayout";
 import PaymentCheckoutDialog from "@/components/PaymentCheckoutDialog";
 import PaymentFeeBreakdown from "@/components/PaymentFeeBreakdown";
-import UsdtNetworkSelect from "@/components/UsdtNetworkSelect";
+import { expandPaymentMethods, resolvePaymentOption } from "@/lib/paymentOptions";
 import { PlanPurchaseQuantity, planPurchaseQuote, discountQuoteKey } from "@/components/PlanPurchaseQuantity";
 import { PlanBillingCycleSelect } from "@/components/PlanBillingCycleSelect";
 import { PlanCheckoutBenefits } from "@/components/PlanCheckoutBenefits";
@@ -29,7 +29,6 @@ import { CalendarClock, CheckCircle2, CreditCard, Gauge, Minus, Package, Plus, R
 import { useMemo, useState } from "react";
 import { toast } from "@/lib/localizedToast";
 import { paymentMethodSupportsCurrency, type PaymentType } from "@shared/paymentMethods";
-import type { GmPayNetwork } from "@shared/paymentNetworks";
 import { useLocation } from "wouter";
 import { BILLING_DATE_TIME_FORMAT_OPTIONS } from "@shared/billingTime";
 import { MAX_TRAFFIC_ADDON_QUANTITY, trafficAddonPurchaseTotals } from "@shared/trafficAddonPurchase";
@@ -114,11 +113,11 @@ export default function Subscriptions() {
   const paymentMethods = availablePaymentMethods.filter(method => paymentMethodSupportsCurrency(method, renewalCurrency));
   const [renewQuantity, setRenewQuantity] = useState("1");
   const [renewalCycleDays, setRenewalCycleDays] = useState<number | undefined>();
-  const [preferredPaymentType, setPaymentType] = useState<PaymentType>("stripe");
-  const paymentType = paymentMethods.find(method => method.value === preferredPaymentType)?.value ?? paymentMethods[0]?.value ?? preferredPaymentType;
-  const usdtNetworks = (paymentMethods.find(method => method.value === "usdt") as any)?.networks as GmPayNetwork[] | undefined;
-  const [usdtNetwork, setUsdtNetwork] = useState<GmPayNetwork | undefined>();
-  const selectedUsdtNetwork = usdtNetwork && usdtNetworks?.includes(usdtNetwork) ? usdtNetwork : usdtNetworks?.[0];
+  const [preferredPaymentKey, setPaymentKey] = useState<string>("stripe");
+  const paymentOptions = expandPaymentMethods(paymentMethods as any[]);
+  const selectedPaymentOption = resolvePaymentOption(paymentOptions, preferredPaymentKey);
+  const paymentType: PaymentType = selectedPaymentOption?.value ?? "stripe";
+  const selectedUsdtNetwork = selectedPaymentOption?.network;
   const [payMode, setPayMode] = useState<"gateway" | "balance">("gateway");
   const [discountCode, setDiscountCode] = useState("");
   const [discountPreview, setDiscountPreview] = useState<any | null>(null);
@@ -212,11 +211,9 @@ export default function Subscriptions() {
   });
 
   const openRenew = (sub: any) => {
-    const firstMethod = availablePaymentMethods.find(method => paymentMethodSupportsCurrency(method, sub.currency || "CNY"))?.value;
-    if (firstMethod) setPaymentType(firstMethod);
-    const firstUsdtNetwork = (availablePaymentMethods.find(method => method.value === "usdt") as any)?.networks?.[0];
-    if (firstUsdtNetwork) setUsdtNetwork(firstUsdtNetwork);
-    setPayMode(firstMethod ? "gateway" : "balance");
+    const firstOption = expandPaymentMethods(availablePaymentMethods.filter(method => paymentMethodSupportsCurrency(method, sub.currency || "CNY")) as any[])[0];
+    if (firstOption) setPaymentKey(firstOption.key);
+    setPayMode(firstOption ? "gateway" : "balance");
     setDiscountCode("");
     setDiscountPreview(null);
     setRenewQuantity("1");
@@ -532,22 +529,21 @@ export default function Subscriptions() {
                     </span>
                     {payMode === "balance" && <CheckCircle2 className="h-4 w-4" />}
                   </button>
-                  {paymentMethods.map((method: any) => (
+                  {paymentOptions.map((option) => (
                     <button
-                      key={method.value}
+                      key={option.key}
                       type="button"
-                      onClick={() => { setPayMode("gateway"); setPaymentType(method.value); }}
+                      onClick={() => { setPayMode("gateway"); setPaymentKey(option.key); }}
                       className={`flex items-center justify-between rounded-lg border px-4 py-3 text-left transition-colors ${
-                        payMode === "gateway" && paymentType === method.value
+                        payMode === "gateway" && selectedPaymentOption?.key === option.key
                           ? "border-primary bg-primary/10 text-primary"
                           : "border-border/60 bg-background/60 hover:bg-muted/60"
                       }`}
                     >
-                      <span className="font-medium">{method.label}</span>
-                      {payMode === "gateway" && paymentType === method.value && <CheckCircle2 className="h-4 w-4" />}
+                      <span className="font-medium">{option.label}</span>
+                      {payMode === "gateway" && selectedPaymentOption?.key === option.key && <CheckCircle2 className="h-4 w-4" />}
                     </button>
                   ))}
-                  {payMode === "gateway" && paymentType === "usdt" && <UsdtNetworkSelect networks={usdtNetworks} value={selectedUsdtNetwork} onChange={setUsdtNetwork} />}
                   {paymentMethods.length === 0 && (
                     <div className="rounded-lg border border-dashed p-4 text-sm text-muted-foreground">{translateText("暂无在线支付方式。")}</div>
                   )}

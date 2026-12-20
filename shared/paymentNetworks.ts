@@ -10,3 +10,14 @@ export const GM_PAY_NETWORK_LABELS: Record<GmPayNetwork, string> = {
   aptos: "Aptos",
   plasma: "Plasma",
 };
+
+/** Short chain names used in payment method dropdowns, e.g. "USDT (TRON)". */
+export const GM_PAY_NETWORK_SHORT_LABELS: Record<GmPayNetwork, string> = {
+  tron: "TRON",
+  ethereum: "Ethereum",
+  bsc: "BSC",
+  polygon: "Polygon",
+  solana: "Solana",
+  aptos: "Aptos",
+  plasma: "Plasma",
+};

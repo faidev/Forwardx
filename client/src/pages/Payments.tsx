@@ -25,6 +25,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { useUrlTab } from "@/hooks/useUrlTab";
 import { PAYPAL_CURRENCIES, type PayPalCurrency, type PaymentType } from "@shared/paymentMethods";
 import { GM_PAY_NETWORK_LABELS, GM_PAY_NETWORKS } from "@shared/paymentNetworks";
+import { expandPaymentMethods, resolvePaymentOption } from "@/lib/paymentOptions";
 import { trpc } from "@/lib/trpc";
 import { copyTextToClipboard } from "@/lib/clipboard";
 import {
@@ -283,7 +284,7 @@ export default function Payments() {
   const { data: settings } = trpc.system.getSettings.useQuery();
   const [form, setForm] = useState<PaymentConfigForm>(emptyForm);
   const [amount, setAmount] = useState("10");
-  const [paymentType, setPaymentType] = useState<PaymentType>("alipay");
+  const [testPaymentKey, setTestPaymentKey] = useState<string>("alipay");
   const [checkoutOrder, setCheckoutOrder] = useState<CheckoutOrder | null>(null);
   const [activeTab, setActiveTab] = useUrlTab<PaymentTab>({
     values: PAYMENT_TABS,
@@ -420,6 +421,16 @@ export default function Payments() {
       maxPendingOrders: Number(form.maxPendingOrders) || 0,
     });
   };
+
+  const testPaymentOptions = expandPaymentMethods([
+    { value: "alipay" as PaymentType, label: translateText("支付宝") },
+    { value: "wxpay" as PaymentType, label: translateText("微信") },
+    { value: "stripe" as PaymentType, label: "Stripe" },
+    { value: "paypal" as PaymentType, label: "PayPal" },
+    { value: "usdt" as PaymentType, label: "USDT", networks: form.gmpay.networks },
+  ]);
+  const selectedTestOption = resolvePaymentOption(testPaymentOptions, testPaymentKey);
+  const paymentType = selectedTestOption.value;
 
   return (
     <DashboardLayout>
@@ -911,19 +922,17 @@ export default function Payments() {
                   <Input type="number" min={0.01} step="0.01" value={amount} onChange={(e) => setAmount(e.target.value)} />
                 </Field>
                 <Field label={translateText("支付方式")}>
-                  <Select value={paymentType} onValueChange={(value: PaymentType) => setPaymentType(value)}>
+                  <Select value={selectedTestOption.key} onValueChange={setTestPaymentKey}>
                     <SelectTrigger><SelectValue /></SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="alipay">{translateText("支付宝")}</SelectItem>
-                      <SelectItem value="wxpay">{translateText("微信")}</SelectItem>
-                      <SelectItem value="stripe">Stripe</SelectItem>
-                      <SelectItem value="paypal">PayPal</SelectItem>
-                      <SelectItem value="usdt">USDT</SelectItem>
+                      {testPaymentOptions.map((option) => (
+                        <SelectItem key={option.key} value={option.key}>{option.label}</SelectItem>
+                      ))}
                     </SelectContent>
                   </Select>
                 </Field>
                 <div className="flex items-end">
-                  <Button className="w-full" onClick={() => createOrder.mutate({ amount: Number(amount), paymentType, ...(paymentType === "usdt" ? { usdtNetwork: form.gmpay.network } : {}), orderType: "test", returnPath: "/payments" })} disabled={createOrder.isPending}>
+                  <Button className="w-full" onClick={() => createOrder.mutate({ amount: Number(amount), paymentType, ...(paymentType === "usdt" ? { usdtNetwork: selectedTestOption.network ?? form.gmpay.network } : {}), orderType: "test", returnPath: "/payments" })} disabled={createOrder.isPending}>
                     {createOrder.isPending ? <RefreshCw className="mr-2 h-4 w-4 animate-spin" /> : <ExternalLink className="mr-2 h-4 w-4" />}{translateText("创建订单")}</Button>
                 </div>
                 {paymentType === "paypal" && <div className="md:col-span-3">

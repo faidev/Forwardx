@@ -7,7 +7,7 @@ import DataSectionLoading from "@/components/DataSectionLoading";
 import BillingExportButton from "@/components/BillingExportButton";
 import PaymentCheckoutDialog from "@/components/PaymentCheckoutDialog";
 import PaymentFeeBreakdown from "@/components/PaymentFeeBreakdown";
-import UsdtNetworkSelect from "@/components/UsdtNetworkSelect";
+import { expandPaymentMethods, resolvePaymentOption } from "@/lib/paymentOptions";
 import { PersistentPagination, usePersistentPageRequest, useServerPagination } from "@/components/PersistentPagination";
 import { paymentRemainingSeconds, type CheckoutOrder } from "@/lib/paymentCheckout";
 import { paymentStatusText } from "@/lib/paymentStatus";
@@ -25,7 +25,6 @@ import { CheckCircle2, CreditCard, Gift, Package, ReceiptText, RefreshCw, Wallet
 import { useState } from "react";
 import { toast } from "@/lib/localizedToast";
 import type { PaymentType } from "@shared/paymentMethods";
-import type { GmPayNetwork } from "@shared/paymentNetworks";
 
 function money(cents?: number | null, currency = "CNY") {
   return new Intl.NumberFormat(getFormatLocale(), { style: "currency", currency }).format((Number(cents) || 0) / 100);
@@ -94,11 +93,11 @@ export default function Wallet() {
   const [rechargeOpen, setRechargeOpen] = useState(false);
   const [checkoutOrder, setCheckoutOrder] = useState<CheckoutOrder | null>(null);
   const [amount, setAmount] = useState("50");
-  const [preferredPaymentType, setPaymentType] = useState<PaymentType>("stripe");
-  const paymentType = paymentMethods.find(method => method.value === preferredPaymentType)?.value ?? paymentMethods[0]?.value ?? preferredPaymentType;
-  const usdtNetworks = (paymentMethods.find(method => method.value === "usdt") as any)?.networks as GmPayNetwork[] | undefined;
-  const [usdtNetwork, setUsdtNetwork] = useState<GmPayNetwork | undefined>();
-  const selectedUsdtNetwork = usdtNetwork && usdtNetworks?.includes(usdtNetwork) ? usdtNetwork : usdtNetworks?.[0];
+  const [preferredPaymentKey, setPaymentKey] = useState<string>("stripe");
+  const paymentOptions = expandPaymentMethods(paymentMethods as any[]);
+  const selectedPaymentOption = resolvePaymentOption(paymentOptions, preferredPaymentKey);
+  const paymentType: PaymentType = selectedPaymentOption?.value ?? "stripe";
+  const selectedUsdtNetwork = selectedPaymentOption?.network;
   const [redeemCode, setRedeemCode] = useState("");
 
   const createOrder = trpc.payment.createOrder.useMutation({
@@ -136,10 +135,8 @@ export default function Wallet() {
   });
 
   const openRecharge = () => {
-    const first = paymentMethods[0]?.value;
-    if (first) setPaymentType(first);
-    const firstUsdtNetwork = (paymentMethods.find(method => method.value === "usdt") as any)?.networks?.[0];
-    if (firstUsdtNetwork) setUsdtNetwork(firstUsdtNetwork);
+    const first = expandPaymentMethods(paymentMethods as any[])[0]?.key;
+    if (first) setPaymentKey(first);
     setRechargeOpen(true);
   };
 
@@ -375,19 +372,18 @@ export default function Wallet() {
               </div>
               <div className="space-y-2">
                 <Label>{translateText("支付方式")}</Label>
-                <Select value={paymentType} onValueChange={(value: PaymentType) => setPaymentType(value)}>
+                <Select value={selectedPaymentOption?.key ?? ""} onValueChange={setPaymentKey}>
                   <SelectTrigger>
                     <SelectValue placeholder={translateText("选择支付方式")} />
                   </SelectTrigger>
                   <SelectContent>
-                    {paymentMethods.map((method: any) => (
-                      <SelectItem key={method.value} value={method.value}>
-                        {method.label}
+                    {paymentOptions.map((option) => (
+                      <SelectItem key={option.key} value={option.key}>
+                        {option.label}
                       </SelectItem>
                     ))}
                   </SelectContent>
                 </Select>
-                {paymentType === "usdt" && <UsdtNetworkSelect networks={usdtNetworks} value={selectedUsdtNetwork} onChange={setUsdtNetwork} />}
               </div>
               <PaymentFeeBreakdown amountCents={Math.max(0, Math.round(Number(amount) * 100) || 0)} paymentType={paymentType} enabled={paymentMethods.length > 0 && Number(amount) > 0} />
             </div>
